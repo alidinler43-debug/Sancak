@@ -1,0 +1,41 @@
+name: APK derle
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**.zip'
+      - '.github/workflows/derle.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: En son yüklenen zip'i aç
+        run: |
+          Z=$(git log -1 --diff-filter=AM --name-only --format= -- '*.zip' | head -1)
+          echo "Zip: $Z"
+          rm -rf proje && mkdir proje
+          unzip -q "$Z" -d proje
+          D=$(dirname "$(find proje -name settings.gradle | head -1)")
+          echo "PROJ=$D" >> $GITHUB_ENV
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: APK derle
+        run: cd "$PROJ" && gradle assembleRelease --no-daemon
+      - name: APK hazırla
+        run: cp "$PROJ/app/build/outputs/apk/release/app-release.apk" Sancak.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}-d
+          name: Sancak (derleme ${{ github.run_number }})
+          files: Sancak.apk
+          make_latest: true
