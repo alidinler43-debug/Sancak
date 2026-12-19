@@ -1,0 +1,39 @@
+name: Windows oluştur
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Sancak.zip'
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Zip'i aç
+        shell: pwsh
+        run: |
+          Expand-Archive -Path Sancak.zip -DestinationPath proje -Force
+          $w = Get-ChildItem proje -Recurse -Filter main.js | Where-Object { $_.Directory.Name -eq 'windows' } | Select-Object -First 1
+          $h = Get-ChildItem proje -Recurse -Filter index.html | Where-Object { $_.FullName -match 'assets' } | Select-Object -First 1
+          if (-not $w -or -not $h) { throw 'windows klasoru ya da oyun dosyasi zip icinde bulunamadi' }
+          Copy-Item $w.DirectoryName win -Recurse
+          New-Item -ItemType Directory -Force win/app | Out-Null
+          Copy-Item $h.FullName win/app/index.html
+      - name: Windows uygulamasını derle
+        shell: pwsh
+        working-directory: win
+        run: |
+          npm pkg set version=1.0.${{ github.run_number }}
+          npm install --no-audit --no-fund --save-dev electron@33 electron-builder@25
+          npx electron-builder --win nsis --x64 --publish never
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v${{ github.run_number }}
+          name: Sancak Windows v${{ github.run_number }}
+          files: win/dist/Sancak-Kurulum.exe
+          make_latest: false
